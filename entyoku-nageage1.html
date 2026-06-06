@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <title>物理シミュレーター：高機能版</title>
+    <style>
+        body {
+            background-color: #f0f2f5;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #000000;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 700px;
+            text-align: center;
+        }
+        h1 { color: #000000; font-size: 22px; margin-bottom: 25px; }
+        
+        .settings {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        .field { text-align: left; }
+        label { display: block; font-size: 13px; font-weight: bold; color: #000000; margin-bottom: 5px; }
+        input[type="number"] {
+            width: 80%;
+            padding: 8px;
+            border: 1px solid #000000;
+            border-radius: 4px;
+            font-size: 14px;
+            color: #000000;
+        }
+        .unit { font-size: 12px; color: #000000; margin-left: 4px; }
+        sup { font-size: 9px; }
+
+        /* 再生速度と時間操作のコントロールパネル */
+        .control-panel {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .panel-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .panel-row label { font-size: 13px; font-weight: bold; min-width: 65px; text-align: right; }
+        .panel-row input[type="range"] { flex: 1; max-width: 300px; cursor: pointer; }
+        .panel-row .val-display { font-weight: bold; min-width: 50px; text-align: left; font-size: 14px; }
+
+        .controls { 
+            margin-bottom: 15px; 
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: bold;
+            border: 1px solid #000000;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        #launchBtn { background: #007bff; color: white; border: none; min-width: 100px; }
+        #launchBtn:hover { background: #0056b3; }
+        #launchBtn.paused { background: #28a745; }
+        
+        .sub-btn { background: #ffffff; color: #000000; }
+        .sub-btn:hover { background: #eeeeee; }
+
+        canvas {
+            background: #fff;
+            border: 2px solid #000000;
+            border-radius: 8px;
+            display: block;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>鉛直投げ上げ</h1>
+
+    <div class="settings">
+        <div class="field">
+            <label>質量 m</label>
+            <input type="number" id="m_input" value="1.0" step="0.1">
+            <span class="unit">kg</span>
+        </div>
+        <div class="field">
+            <label>初速 v₀</label>
+            <input type="number" id="v0_input" value="20" step="1">
+            <span class="unit">m/s</span>
+        </div>
+        <div class="field">
+            <label>加速度 g</label>
+            <input type="number" id="g_input" value="9.8" step="0.1">
+            <span class="unit">m/s<sup>2</sup></span>
+        </div>
+    </div>
+
+    <!-- パネルエリア（再生速度 & Timeスライダー） -->
+    <div class="control-panel">
+        <!-- 再生速度変更スライダー -->
+        <div class="panel-row">
+            <label for="speed_input">再生速度:</label>
+            <input type="range" id="speed_input" min="0.1" max="2.0" step="0.1" value="1.0">
+            <span id="speed_val" class="val-display">1.0x</span>
+        </div>
+        <!-- Time（経過時間）スライダー -->
+        <div class="panel-row">
+            <label for="time_input">Time (s):</label>
+            <input type="range" id="time_input" min="0" max="200" step="1" value="0">
+            <span id="time_val" class="val-display">0.00s</span>
+        </div>
+    </div>
+
+    <!-- コントロールボタン群 -->
+    <div class="controls">
+        <button id="launchBtn">発射</button>
+        <button id="resetBtn" class="sub-btn">リセット</button>
+    </div>
+
+    <canvas id="canvas" width="600" height="400"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // レイアウト
+    const AXIS_X = 110;
+    const RIGHT_EDGE = 400;
+    const INFO_X = 425;
+    const GROUND_Y = 350;
+    const SKY_Y = 50;
+    const PLOT_HEIGHT = GROUND_Y - SKY_Y;
+
+    // 物理パラメータ・シミュレーション状態
+    let m = 1.0, v0 = 20, g = 9.8;
+    let y = 0, v = 20, t = 0;
+    let currentFrame = 0; // 内部計算用のコマ数 (0〜200)
+    let totalFrames = 200;
+    let dt = 0;           // 1コマあたりの進む時間
+    
+    // アニメーション制御
+    let timer = null;
+    let isPaused = false;
+    let speedMultiplier = 1.0;
+    const BASE_FRAME_RATE = 20; // 基準のフレーム更新間隔(ms)
+
+    const launchBtn = document.getElementById('launchBtn');
+    const speedInput = document.getElementById('speed_input');
+    const speedVal = document.getElementById('speed_val');
+    const timeInput = document.getElementById('time_input');
+    const timeVal = document.getElementById('time_val');
+
+    // 数値が100を超えた場合に自動で指数表記にするための関数
+    function formatValue(value, digits) {
+        const absVal = Math.abs(value);
+        if (absVal === 0) return (0).toFixed(digits);
+        if (absVal >= 100) {
+            return value.toExponential(1);
+        }
+        return value.toFixed(digits);
+    }
+
+    function refreshConfig() {
+        m = parseFloat(document.getElementById('m_input').value) || 1.0;
+        v0 = parseFloat(document.getElementById('v0_input').value) || 0;
+        g = parseFloat(document.getElementById('g_input').value) || 9.8;
+
+        if (v0 > 0 && g > 0) {
+            const hMax = (v0 * v0) / (2 * g);
+            yMax = hMax / 0.9;
+            const totalTime = (2 * v0) / g;
+            dt = totalTime / totalFrames; // 1コマの時間幅を決定
+        } else {
+            yMax = 40;
+            dt = 0;
+        }
+        scale = PLOT_HEIGHT / yMax;
+        
+        if (!timer && !isPaused) {
+            resetSimulationState();
+        }
+    }
+
+    function resetSimulationState() {
+        y = 0; v = v0; t = 0; currentFrame = 0;
+        timeInput.value = 0;
+        timeVal.textContent = formatValue(t, 2) + "s";
+        draw();
+    }
+
+    // 特定のコマ数の状態を計算して描画
+    function setFrame(frame) {
+        if (frame < 0) frame = 0;
+        if (frame > totalFrames) frame = totalFrames;
+        
+        currentFrame = frame;
+        t = currentFrame * dt;
+        
+        timeInput.value = currentFrame;
+        timeVal.textContent = formatValue(t, 2) + "s";
+        
+        // 物理公式から直接位置と速度を計算
+        y = v0 * t - 0.5 * g * t * t;
+        v = v0 - g * t;
+
+        if (currentFrame === totalFrames || y <= 0) {
+            y = 0; v = 0;
+            if (timer) stopAnimation();
+        }
+        
+        draw();
+    }
+
+    function startAnimation() {
+        if (currentFrame >= totalFrames) resetSimulationState();
+        
+        launchBtn.textContent = "一時停止";
+        launchBtn.classList.add("paused");
+        isPaused = false;
+
+        const interval = BASE_FRAME_RATE / speedMultiplier;
+
+        timer = setInterval(() => {
+            setFrame(currentFrame + 1);
+        }, interval);
+    }
+
+    function stopAnimation() {
+        clearInterval(timer);
+        timer = null;
+        launchBtn.textContent = "再開！";
+        launchBtn.classList.remove("paused");
+        isPaused = true;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = "#000000";
+        ctx.fillStyle = "#000000";
+        ctx.lineWidth = 1.5;
+
+        // 1. 縦軸
+        ctx.beginPath();
+        ctx.moveTo(AXIS_X, SKY_Y - 15);
+        ctx.lineTo(AXIS_X, GROUND_Y);
+        ctx.stroke();
+
+        // 2. 目盛り
+        ctx.font = "12px Arial";
+        ctx.textAlign = "right"; 
+        for (let i = 0; i <= 4; i++) {
+            const val = (yMax / 4) * i;
+            const py = GROUND_Y - (val * scale);
+            ctx.beginPath();
+            ctx.moveTo(AXIS_X, py);
+            ctx.lineTo(AXIS_X - 8, py);
+            ctx.stroke();
+            ctx.fillText(formatValue(val, 1) + "m", AXIS_X - 12, py + 4);
+        }
+
+        // 3. 横軸（地面）
+        ctx.beginPath();
+        ctx.moveTo(AXIS_X, GROUND_Y);
+        ctx.lineTo(RIGHT_EDGE, GROUND_Y);
+        ctx.stroke();
+
+        // 4. ボール（💡 質量計算を削除し、半径15に固定しました）
+        const radius = 15;
+        const ballY = GROUND_Y - (y * scale);
+        const ballX = AXIS_X + (RIGHT_EDGE - AXIS_X) / 2;
+
+        ctx.beginPath();
+        ctx.arc(ballX, ballY, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#e74c3c";
+        ctx.fill();
+        ctx.strokeStyle = "#c0392b";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 5. 右側の情報表示
+        ctx.fillStyle = "#000000";
+        ctx.font = "bold 14px Arial";
+        ctx.textAlign = "left"; 
+        ctx.fillText(`現在の高さ: ${formatValue(y, 2)} m`, INFO_X, 40);
+        ctx.fillText(`現在の速度: ${formatValue(v, 2)} m/s`, INFO_X, 65);
+        ctx.fillText(`経過時間: ${formatValue(t, 2)} s`, INFO_X, 90);
+    }
+
+    // イベントリスナー設定
+    ['m_input', 'v0_input', 'g_input'].forEach(id => {
+        document.getElementById(id).addEventListener('input', refreshConfig);
+    });
+
+    // スピード調整スライダー
+    speedInput.addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        speedVal.textContent = speedMultiplier.toFixed(1) + "x";
+        
+        if (timer) {
+            clearInterval(timer);
+            const interval = BASE_FRAME_RATE / speedMultiplier;
+            timer = setInterval(() => {
+                setFrame(currentFrame + 1);
+            }, interval);
+        }
+    });
+
+    // Timeスライダーを手動で動かしたときのイベント
+    timeInput.addEventListener('input', (e) => {
+        if (timer) stopAnimation();
+        const selectedFrame = parseInt(e.target.value);
+        setFrame(selectedFrame);
+    });
+
+    // 発射・一時停止トグル
+    launchBtn.addEventListener('click', () => {
+        if (timer) {
+            stopAnimation();
+        } else {
+            refreshConfig();
+            startAnimation();
+        }
+    });
+
+    // リセット
+    document.getElementById('resetBtn').addEventListener('click', () => {
+        if (timer) clearInterval(timer);
+        timer = null;
+        isPaused = false;
+        launchBtn.textContent = "発射！";
+        launchBtn.classList.remove("paused");
+        refreshConfig();
+        resetSimulationState();
+    });
+
+    refreshConfig();
+</script>
+
+</body>
+</html>

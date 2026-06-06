@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水平投射物理シミュレーション</title>
+
+<style>
+    :root {
+        --primary: #007bff;
+        --primary-hover: #0056b3;
+        --bg: #f4f6f9;
+        --card: #ffffff;
+        --text: #2c3e50;
+        --border: #e9ecef;
+    }
+    body { 
+        font-family: 'Helvetica Neue', Arial, sans-serif; 
+        background-color: var(--bg); 
+        color: var(--text); 
+        margin: 0; 
+        padding: 20px; 
+        display: flex; 
+        flex-direction: column; 
+        align-items: center; 
+    }
+    h1 { 
+        font-size: 1.5rem; 
+        font-weight: 700; 
+        margin-bottom: 20px; 
+        color: var(--primary-hover); 
+        border-bottom: 2px solid var(--primary);
+        padding-bottom: 5px;
+    }
+    .control-panel { 
+        width: 100%; 
+        max-width: 760px; 
+        background: var(--card); 
+        padding: 20px; 
+        border-radius: 12px; 
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05); 
+        margin-bottom: 20px; 
+        border: 1px solid var(--border); 
+        box-sizing: border-box;
+    }
+    .input-grid { 
+        display: grid; 
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); 
+        gap: 16px; 
+        margin-bottom: 20px; 
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+    .input-row { 
+        display: flex; 
+        align-items: center; 
+        background: #ffffff; 
+        border: 1px solid #cbd5e1; 
+        border-radius: 6px; 
+        overflow: hidden; 
+    }
+    input[type="number"] { 
+        border: none; 
+        background: transparent; 
+        padding: 8px 12px; 
+        font-size: 0.9rem; 
+        outline: none; 
+        width: 100%; 
+        color: var(--text); 
+    }
+    .slider-container { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+    input[type="range"] { flex-grow: 1; cursor: pointer; accent-color: var(--primary); }
+    .speed-display { font-size: 0.85rem; font-weight: bold; min-width: 35px; text-align: right; }
+    
+    .timeline-container {
+        width: 100%;
+        max-width: 760px;
+        background: var(--card);
+        padding: 15px 20px;
+        border-radius: 12px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        border: 1px solid var(--border);
+        margin-bottom: 20px;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+    .timeline-container label { font-size: 0.85rem; font-weight: 600; min-width: 60px; }
+    #time_slider { accent-color: #6c757d; }
+
+    .button-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    
+    button { 
+        padding: 10px 24px; 
+        border-radius: 8px; 
+        border: 1px solid #cbd5e1; 
+        background: var(--card); 
+        font-size: 0.9rem; 
+        font-weight: 600; 
+        color: var(--text); 
+        cursor: pointer; 
+        transition: all 0.2s ease;
+    }
+    button:hover {
+        background: #f8f9fa;
+        transform: translateY(-1px);
+    }
+    #start_btn { 
+        background: var(--primary); 
+        color: white; 
+        border: none; 
+    }
+    #start_btn:hover {
+        background: var(--primary-hover);
+        box-shadow: 0 4px 8px rgba(0,123,255,0.2);
+    }
+    canvas { 
+        background: white; 
+        border-radius: 12px; 
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05); 
+        border: 1px solid var(--border); 
+    }
+</style>
+</head>
+
+<body>
+
+<h1>水平投射</h1>
+
+<div class="control-panel">
+    <div class="input-grid">
+        <div class="field"><label>初速度 v₀ (m/s)</label><div class="input-row"><input type="number" id="v0_input" value="10"></div></div>
+        <!-- 💡 変更点：重力加速度のラベルに単位 (m/s²) を追記しました -->
+        <div class="field"><label>重力加速度 g (m/s²)</label><div class="input-row"><input type="number" id="g_input" value="9.8"></div></div>
+        <div class="field"><label>初期位置 y₀ (m)</label><div class="input-row"><input type="number" id="y_input" value="100"></div></div>
+        <div class="field">
+            <label>再生速度</label>
+            <div class="slider-container">
+                <input type="range" id="speed_slider" min="0.1" max="2.0" step="0.1" value="1.0">
+                <span class="speed-display" id="speed_val">1.0x</span>
+            </div>
+        </div>
+    </div>
+    <div class="button-row">
+        <button id="start_btn">発射</button>
+        <button id="stop_btn">一時停止</button>
+        <button id="clear_btn">クリア / リセット</button>
+    </div>
+</div>
+
+<div class="timeline-container">
+    <label>Time</label>
+    <input type="range" id="time_slider" min="0" max="100" step="1" value="0">
+    <span class="speed-display" id="time_pct">0%</span>
+</div>
+
+<canvas id="sim_canvas" width="760" height="460"></canvas>
+
+<script>
+const canvas = document.getElementById("sim_canvas");
+const ctx = canvas.getContext("2d");
+const margin = { top: 50, right: 180, bottom: 50, left: 65 };
+const graphWidth = canvas.width - margin.left - margin.right;
+const graphHeight = canvas.height - margin.top - margin.bottom;
+
+let x, y, y0, v0, vx, vy, g, t, dt, speed, timer;
+let scaleX, scaleY, maxX, maxY, maxTime;
+let isRunning = false, isFinished = false;
+
+const speedSlider = document.getElementById("speed_slider");
+const speedValDisplay = document.getElementById("speed_val");
+speedSlider.oninput = function() { speed = parseFloat(this.value); speedValDisplay.innerText = speed.toFixed(1) + "x"; };
+
+const timeSlider = document.getElementById("time_slider");
+const timePctDisplay = document.getElementById("time_pct");
+
+function initSimulation() {
+    v0 = parseFloat(document.getElementById("v0_input").value);
+    g = parseFloat(document.getElementById("g_input").value);
+    y0 = parseFloat(document.getElementById("y_input").value);
+    speed = parseFloat(speedSlider.value);
+    
+    maxTime = Math.sqrt((2 * y0) / g);
+    const estimatedMaxX = v0 * maxTime;
+
+    maxY = y0 / 0.9;
+    maxX = estimatedMaxX / 0.9;
+
+    if (isNaN(maxX) || maxX <= 0) maxX = 100;
+    if (isNaN(maxY) || maxY <= 0) maxY = 100;
+
+    scaleX = graphWidth / maxX;
+    scaleY = graphHeight / maxY;
+    
+    x = 0; y = y0; vx = v0; vy = 0; t = 0; dt = 0.05; isFinished = false;
+    return true;
+}
+
+function formatAxisLabel(value) {
+    if (value === 0) return "0.0";
+    if (value >= 1000) {
+        return value.toExponential(1);
+    }
+    return value.toFixed(1);
+}
+
+function formatStatusValue(value, digits) {
+    const absVal = Math.abs(value);
+    if (absVal === 0) return (0).toFixed(digits);
+    if (absVal >= 1000) {
+        return value.toExponential(1);
+    }
+    return value.toFixed(digits);
+}
+
+function drawAxes() {
+    ctx.strokeStyle = "#000000"; 
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(margin.left, margin.top + graphHeight); ctx.lineTo(margin.left + graphWidth, margin.top + graphHeight); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(margin.left, margin.top + graphHeight); ctx.lineTo(margin.left, margin.top); ctx.stroke();
+
+    ctx.fillStyle = "#000000"; 
+    ctx.font = "bold 12px sans-serif";
+    
+    for (let i = 0; i <= 5; i++) {
+        let valX = (maxX / 5) * i;
+        let labelX = formatAxisLabel(valX);
+        ctx.fillText(labelX, margin.left + (valX * scaleX) - 10, margin.top + graphHeight + 18);
+        
+        let valY = (maxY / 5) * i;
+        let labelY = formatAxisLabel(valY);
+        const textWidth = ctx.measureText(labelY).width;
+        ctx.fillText(labelY, margin.left - textWidth - 8, (margin.top + graphHeight) - valY * scaleY + 4);
+    }
+}
+
+function drawFrame() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawAxes();
+    
+    ctx.beginPath(); ctx.arc(margin.left + x * scaleX, (margin.top + graphHeight) - y * scaleY, 8, 0, Math.PI * 2);
+    ctx.fillStyle = isFinished ? "#94a3b8" : "#007bff"; ctx.fill();
+
+    ctx.fillStyle = "#000000"; 
+    ctx.font = "13px sans-serif";
+    
+    const textX = canvas.width - 160;
+    let textY = margin.top + 30;
+
+    ctx.fillText(`Time : ${formatStatusValue(t, 2)} s`, textX, textY);
+    ctx.fillText(`x    : ${formatStatusValue(x, 2)} m`, textX, textY += 25); 
+    ctx.fillText(`y    : ${formatStatusValue(y, 2)} m`, textX, textY += 25); 
+    
+    ctx.fillStyle = "#10b981"; 
+    ctx.fillText(`vx   : ${formatStatusValue(vx, 2)} m/s`, textX, textY += 30);
+    ctx.fillStyle = "#dc3545"; 
+    ctx.fillText(`vy   : ${formatStatusValue(vy, 2)} m/s`, textX, textY += 25);
+
+    if (maxTime > 0) {
+        const pct = (t / maxTime) * 100;
+        timeSlider.value = pct;
+        timePctDisplay.innerText = Math.min(pct, 100).toFixed(0) + "%";
+    }
+}
+
+function calculatePhysicsAtTime(targetTime) {
+    t = targetTime;
+    if (t >= maxTime) {
+        t = maxTime;
+        x = v0 * t;
+        y = 0;
+        vy = -g * t;
+        isFinished = true;
+        clearInterval(timer);
+        isRunning = false;
+    } else {
+        x = v0 * t;
+        y = y0 - 0.5 * g * t * t;
+        vy = -g * t;
+        isFinished = false;
+    }
+    drawFrame();
+}
+
+timeSlider.oninput = function() {
+    if (isRunning) {
+        clearInterval(timer);
+        isRunning = false;
+    }
+    const pct = parseFloat(this.value);
+    const targetTime = (pct / 100) * maxTime;
+    calculatePhysicsAtTime(targetTime);
+};
+
+function update() {
+    if (isFinished) return;
+    let nextTime = t + dt * speed;
+    calculatePhysicsAtTime(nextTime);
+}
+
+const inputs = ["v0_input", "g_input", "y_input"];
+inputs.forEach(id => {
+    document.getElementById(id).oninput = () => {
+        if (!isRunning) {
+            initSimulation();
+            drawFrame();
+        }
+    };
+});
+
+document.getElementById("start_btn").onclick = () => { 
+    if(!isRunning){ 
+        if(isFinished) { 
+            initSimulation();
+        }
+        timer = setInterval(update, 20); 
+        isRunning = true; 
+    } 
+};
+document.getElementById("stop_btn").onclick = () => { clearInterval(timer); isRunning = false; };
+document.getElementById("clear_btn").onclick = () => { clearInterval(timer); isRunning = false; initSimulation(); drawFrame(); };
+initSimulation(); drawFrame();
+</script>
+</body>
+</html>

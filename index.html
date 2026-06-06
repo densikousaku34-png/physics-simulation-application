@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>物理シミュレーション集</title>
+    <style>
+        /* 全体のスタイル設定 */
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            background-color: #f4f6f9;
+            color: #333;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        h1 {
+            color: #0056b3;
+            text-align: center;
+            border-bottom: 2px solid #0056b3;
+            padding-bottom: 10px;
+        }
+        .category {
+            margin-top: 30px;
+        }
+        .category h2 {
+            color: #2c3e50;
+            font-size: 1.3rem;
+            border-left: 5px solid #3498db;
+            padding-left: 10px;
+        }
+        ul {
+            list-style: none;
+            padding: 0;
+        }
+        li {
+            margin-bottom: 12px;
+        }
+        .sim-link {
+            display: block;
+            padding: 15px 20px;
+            background: #f8f9fa;
+            color: #007bff;
+            text-decoration: none;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+            transition: all 0.2s ease;
+            font-weight: bold;
+        }
+        .sim-link:hover {
+            background: #007bff;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,123,255,0.2);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>物理シミュレーションまとめ</h1>
+    
+    <div class="category">
+        <h2>1. 力学</h2>
+        <ul>
+            <li><a class="sim-link" href="entyoku-nageage1.html">鉛直投げ上げ1</a></li>
+            <li><a class="sim-link" href="suihei-tousya1.html">水平投射1</a></li>
+            <li><a class="sim-link" href="syahou-tousya1.html">斜方投射1</a></li>
+            <li><a class="sim-link" href="syahou-tousya2.html">斜方投射2</a></li>
+        </ul>
+    </div>
+
+    <div class="category">
+        <h2>2. 波動</h2>
+        <ul>
+            <li><a class="sim-link" href="waves.html">波の干渉・定常波のシミュレーション</a></li>
+        </ul>
+    </div>
+</div>
+</body>
+</html>
